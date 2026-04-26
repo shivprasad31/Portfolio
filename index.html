@@ -1,0 +1,1897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShivOS Portfolio Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #f0ebe1;
+      --window-bg: #fdfaf5;
+      --chrome: #ede8e0;
+      --line: #d8d3cb;
+      --text: #2c2c2a;
+      --muted: #7b7368;
+      --green: #1d9e75;
+      --blue: #185fa5;
+      --red: #a32d2d;
+      --shadow: 0 20px 60px rgba(0, 0, 0, 0.12);
+      --child-shadow: 0 24px 70px rgba(38, 29, 20, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      font-family: "JetBrains Mono", monospace;
+      color: var(--text);
+      background:
+        radial-gradient(circle at center, rgba(255, 255, 255, 0.38), transparent 45%),
+        radial-gradient(circle at center, transparent 58%, rgba(62, 48, 34, 0.14) 100%),
+        var(--bg);
+      overflow: hidden;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    .desktop {
+      position: relative;
+      min-height: 100vh;
+      padding: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .terminal-window,
+    .child-window {
+      background: var(--window-bg);
+      border: 1px solid rgba(96, 79, 61, 0.08);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .terminal-window {
+      position: relative;
+      width: min(880px, calc(100vw - 56px));
+      height: 540px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      transition:
+        width 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 300ms cubic-bezier(0.4, 0, 0.2, 1),
+        opacity 300ms ease,
+        box-shadow 350ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: top center;
+      z-index: 10;
+    }
+
+    .terminal-window.is-maximized {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      border-radius: 0;
+      z-index: 50;
+    }
+
+    .terminal-window.is-minimized {
+      height: 42px;
+    }
+
+    .terminal-window.is-session-hidden {
+      opacity: 0;
+      transform: scale(0.98);
+      pointer-events: none;
+    }
+
+    .window-header {
+      height: 48px;
+      display: grid;
+      grid-template-columns: 140px 1fr 140px;
+      align-items: center;
+      padding: 0 16px;
+      background: var(--chrome);
+      border-bottom: 1px solid var(--line);
+      user-select: none;
+      position: relative;
+      z-index: 2;
+    }
+
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+
+    .window-dot {
+      width: 13px;
+      height: 13px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: transform 140ms ease, filter 140ms ease;
+    }
+
+    .window-dot:hover {
+      transform: scale(1.08);
+      filter: brightness(0.96);
+    }
+
+    .window-dot.close {
+      background: #ff5f57;
+    }
+
+    .window-dot.minimize {
+      background: #febc2e;
+    }
+
+    .window-dot.maximize {
+      background: #28c840;
+    }
+
+    .window-title {
+      text-align: center;
+      font-size: 0.92rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 10px;
+    }
+
+    .window-header-spacer {
+      justify-self: end;
+      width: 100%;
+    }
+
+    .restore-tooltip {
+      position: absolute;
+      top: 24px;
+      left: 26px;
+      padding: 6px 9px;
+      background: rgba(44, 44, 42, 0.92);
+      color: #fefcf7;
+      border-radius: 8px;
+      font-size: 0.72rem;
+      opacity: 0;
+      transform: translateY(4px);
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+      white-space: nowrap;
+    }
+
+    .restore-tooltip.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .terminal-body,
+    .child-window-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease;
+      transform-origin: top center;
+    }
+
+    .terminal-window.is-minimized .terminal-body,
+    .child-window.is-minimized .child-window-body {
+      transform: scaleY(0.08);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .terminal-scroll,
+    .child-window-scroll {
+      flex: 1;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+
+    .terminal-scroll {
+      padding: 22px 22px 16px;
+      opacity: 1;
+      transition: opacity 200ms ease;
+    }
+
+    .child-window-scroll {
+      padding: 20px 22px;
+      background:
+        linear-gradient(180deg, rgba(245, 239, 229, 0.7), transparent 26%),
+        var(--window-bg);
+    }
+
+    .terminal-scroll.is-clearing {
+      opacity: 0;
+      transition: opacity 200ms ease;
+    }
+
+    .terminal-scroll::-webkit-scrollbar,
+    .child-window-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+
+    .terminal-scroll::-webkit-scrollbar-track,
+    .child-window-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .terminal-scroll::-webkit-scrollbar-thumb,
+    .child-window-scroll::-webkit-scrollbar-thumb {
+      background: #c8c0b0;
+      border-radius: 999px;
+    }
+
+    .screen {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .output {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .output-entry,
+    .prompt-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.96rem;
+      line-height: 1.58;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 120ms ease-out, transform 120ms ease-out;
+    }
+
+    .output-entry.is-visible,
+    .prompt-line.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .prompt-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 0;
+      min-height: 1.58em;
+      padding-bottom: 4px;
+    }
+
+    .prompt-line.is-hidden {
+      display: none;
+    }
+
+    .prompt-prefix,
+    .text-green {
+      color: var(--green);
+    }
+
+    .dir,
+    .text-blue {
+      color: var(--blue);
+    }
+
+    .text-red,
+    .error {
+      color: var(--red);
+    }
+
+    .dim {
+      color: var(--muted);
+    }
+
+    .cursor {
+      display: inline-block;
+      margin-left: 1px;
+      color: var(--text);
+      animation: blink 1s infinite;
+    }
+
+    .input-ghost {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      border: 0;
+      padding: 0;
+      left: 0;
+      bottom: 0;
+    }
+
+    .window-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    .window-layer.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .child-window {
+      position: absolute;
+      width: min(720px, calc(100vw - 120px));
+      height: min(500px, calc(100vh - 120px));
+      border-radius: 12px;
+      pointer-events: auto;
+      opacity: 0;
+      transform: scale(0.85) translateY(20px);
+      transition:
+        transform 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        inset 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 350ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 350ms cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: var(--child-shadow);
+    }
+
+    .child-window.is-open {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+
+    .child-window.is-closing {
+      opacity: 0;
+      transform: scale(0.95) translateY(6px);
+      transition: transform 200ms ease-in, opacity 200ms ease-in;
+    }
+
+    .child-window.is-maximized {
+      inset: 0 !important;
+      width: 100vw;
+      height: 100vh;
+      border-radius: 0;
+    }
+
+    .child-window .window-header {
+      cursor: grab;
+    }
+
+    .child-window.dragging .window-header {
+      cursor: grabbing;
+    }
+
+    .content-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .content-title {
+      color: #7a4d22;
+      font-weight: 700;
+      white-space: pre-wrap;
+    }
+
+    .content-separator {
+      color: #8f7d67;
+      white-space: pre-wrap;
+    }
+
+    .info-row,
+    .body-line,
+    .sub-block-line,
+    .hint-line {
+      white-space: pre-wrap;
+      line-height: 1.6;
+    }
+
+    .quote-line {
+      color: #5f5446;
+      font-style: italic;
+      white-space: pre-wrap;
+      padding-top: 4px;
+    }
+
+    .panel-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      white-space: pre-wrap;
+    }
+
+    .panel-heading {
+      color: #7a4d22;
+      font-weight: 700;
+    }
+
+    .skills-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .skill-row {
+      display: grid;
+      grid-template-columns: 120px 1fr 52px;
+      gap: 12px;
+      align-items: center;
+      font-size: 0.95rem;
+    }
+
+    .skill-label {
+      white-space: nowrap;
+    }
+
+    .skill-bar {
+      white-space: nowrap;
+      letter-spacing: 0.04em;
+    }
+
+    .skill-bar .fill {
+      color: var(--green);
+    }
+
+    .skill-bar .empty {
+      color: #c5bda9;
+    }
+
+    .skill-pct {
+      text-align: right;
+      color: var(--muted);
+    }
+
+    .achievement-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .achievement-item {
+      opacity: 0;
+      transform: translateX(-18px);
+      transition: opacity 220ms ease, transform 220ms ease;
+      white-space: pre-wrap;
+    }
+
+    .achievement-item.is-visible {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+    }
+
+    .gallery-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .gallery-card img {
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      object-fit: cover;
+      border-radius: 12px;
+      box-shadow: 0 16px 30px rgba(53, 38, 25, 0.12);
+      transition: transform 200ms ease;
+    }
+
+    .gallery-card:hover img {
+      transform: scale(1.04);
+    }
+
+    .gallery-card span {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .confirm-overlay,
+    .session-ended {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms ease;
+    }
+
+    .confirm-overlay {
+      background: rgba(39, 30, 22, 0.2);
+      backdrop-filter: blur(4px);
+      z-index: 80;
+    }
+
+    .confirm-overlay.is-visible,
+    .session-ended.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .confirm-card {
+      width: min(420px, calc(100vw - 32px));
+      padding: 22px;
+      border-radius: 14px;
+      background: rgba(253, 250, 245, 0.97);
+      box-shadow: 0 20px 50px rgba(38, 29, 20, 0.18);
+      border: 1px solid rgba(96, 79, 61, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      text-align: center;
+    }
+
+    .confirm-title {
+      font-weight: 700;
+    }
+
+    .confirm-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .confirm-actions button,
+    .quick-button {
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 16px;
+      background: #e8e0d3;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 140ms ease, background 140ms ease;
+    }
+
+    .confirm-actions button:hover,
+    .quick-button:hover {
+      transform: translateY(-1px);
+      background: #ded4c5;
+    }
+
+    .confirm-actions .danger {
+      background: #f6d7d7;
+      color: #7c1f1f;
+    }
+
+    .session-ended {
+      z-index: 90;
+      background:
+        radial-gradient(circle at center, rgba(255, 255, 255, 0.2), transparent 35%),
+        radial-gradient(circle at center, transparent 55%, rgba(46, 36, 24, 0.22) 100%),
+        var(--bg);
+      flex-direction: column;
+      gap: 16px;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .session-ended pre {
+      margin: 0;
+      font-size: clamp(0.8rem, 1.6vw, 1rem);
+      line-height: 1.45;
+      color: var(--text);
+      white-space: pre;
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .session-ended .subline {
+      color: var(--muted);
+    }
+
+    .keyboard-button,
+    .mobile-quick-actions {
+      display: none;
+      position: fixed;
+      z-index: 85;
+    }
+
+    .keyboard-button {
+      right: 18px;
+      bottom: 18px;
+      width: 54px;
+      height: 54px;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(253, 250, 245, 0.98);
+      box-shadow: 0 16px 32px rgba(34, 28, 21, 0.18);
+      cursor: pointer;
+      font-size: 1.3rem;
+    }
+
+    .mobile-quick-actions {
+      left: 14px;
+      right: 82px;
+      bottom: 18px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .quick-button {
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      background: rgba(253, 250, 245, 0.98);
+      box-shadow: 0 12px 24px rgba(34, 28, 21, 0.12);
+    }
+
+    @keyframes blink {
+      0%,
+      100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .desktop {
+        padding: 0;
+      }
+
+      .terminal-window {
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+      }
+
+      .window-header {
+        grid-template-columns: 90px 1fr 90px;
+        padding: 0 12px;
+      }
+
+      .terminal-scroll {
+        padding: 18px 14px 96px;
+      }
+
+      .child-window {
+        inset: 0 !important;
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+      }
+
+      .child-window .window-header {
+        cursor: default;
+      }
+
+      .child-window-scroll {
+        padding: 18px 14px 24px;
+      }
+
+      .keyboard-button,
+      .mobile-quick-actions {
+        display: flex;
+      }
+
+      .quick-button {
+        font-size: 0.78rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="desktop">
+    <section class="terminal-window" id="terminalWindow" aria-label="Portfolio terminal window">
+      <header class="window-header" id="mainHeader">
+        <div class="window-controls">
+          <button type="button" class="window-dot close" id="mainClose" aria-label="Close terminal"></button>
+          <button type="button" class="window-dot minimize" id="mainMinimize" aria-label="Minimize terminal"></button>
+          <button type="button" class="window-dot maximize" id="mainMaximize" aria-label="Maximize terminal"></button>
+          <span class="restore-tooltip" id="restoreTooltip">Click to restore</span>
+        </div>
+        <div class="window-title" id="windowTitle">visitor@portfolio ~</div>
+        <div class="window-header-spacer"></div>
+      </header>
+
+      <div class="terminal-body">
+        <div class="terminal-scroll" id="terminalScroll">
+          <div class="screen">
+            <div class="output" id="output" role="log" aria-live="polite" aria-relevant="additions text"></div>
+            <div class="prompt-line is-hidden" id="promptLine" aria-hidden="true">
+              <span class="prompt-prefix" id="promptPrefix">visitor@portfolio:~$ </span>
+              <span id="typedInput"></span><span class="cursor" aria-hidden="true">&#9608;</span>
+            </div>
+          </div>
+        </div>
+        <input
+          id="hiddenInput"
+          class="input-ghost"
+          type="text"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-label="Terminal input"
+        />
+      </div>
+    </section>
+  </main>
+
+  <div class="window-layer" id="windowLayer"></div>
+
+  <div class="confirm-overlay" id="closeOverlay" aria-hidden="true">
+    <div class="confirm-card">
+      <div class="confirm-title">Close terminal? All session data will be lost.</div>
+      <div class="dim">You can always reopen the page to start a new session.</div>
+      <div class="confirm-actions">
+        <button type="button" class="danger" id="confirmClose">Yes</button>
+        <button type="button" id="cancelClose">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="session-ended" id="sessionEnded" aria-hidden="true">
+    <pre>
+  _____                _               ______           _          _
+ / ____|              (_)             |  ____|         | |        | |
+| (___   ___  ___ ___  _  ___  _ __   | |__   _ __   __| | ___  __| |
+ \___ \ / _ \/ __/ __|| |/ _ \| '_ \  |  __| | '_ \ / _` |/ _ \/ _` |
+ ____) |  __/\__ \__ \| | (_) | | | | | |____| | | | (_| |  __/ (_| |
+|_____/ \___||___/___/|_|\___/|_| |_| |______|_| |_|\__,_|\___|\__,_|
+    </pre>
+    <div class="subline">Session terminated. Refresh to boot ShivOS again.</div>
+  </div>
+
+  <button type="button" class="keyboard-button" id="keyboardButton" aria-label="Open keyboard">&#9000;</button>
+
+  <div class="mobile-quick-actions" id="mobileQuickActions">
+    <button type="button" class="quick-button" data-command="help">help</button>
+    <button type="button" class="quick-button" data-command="ls">ls</button>
+    <button type="button" class="quick-button" data-command="cd about">cd about</button>
+    <button type="button" class="quick-button" data-command="gallery">gallery</button>
+  </div>
+  <script>
+    // === DATA ===
+    const SEP = "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━";
+    const projectLinks = {
+      1: "#",
+      2: "#"
+    };
+    // Replace these GitHub URLs with your actual project links.
+    const galleryImages = [
+      // Replace these src URLs with your actual photo paths.
+      { src: "https://picsum.photos/300/400?random=11", label: "Portfolio still 01" },
+      { src: "https://picsum.photos/300/400?random=12", label: "Portfolio still 02" },
+      { src: "https://picsum.photos/300/400?random=13", label: "Portfolio still 03" },
+      { src: "https://picsum.photos/300/400?random=14", label: "Portfolio still 04" },
+      { src: "https://picsum.photos/300/400?random=15", label: "Portfolio still 05" }
+    ];
+
+    const portfolio = {
+      name: "Shivprasad Patil",
+      role: "MCA Student | Backend Developer",
+      location: "Kolhapur / Pune, Maharashtra",
+      phone: "+91 7823821232",
+      email: "pshivprasad14@gmail.com",
+      linkedinLabel: "linkedin.com/in/shivprasadpatil",
+      linkedinUrl: "https://linkedin.com/in/shivprasadpatil",
+      tagline: "\"Building systems that monitor, compete, and lead.\"",
+      readmeLines: [
+        SEP,
+        "  Shivprasad Patil — MCA Student & Developer",
+        "  \u{1F4CD} Kolhapur / Pune, Maharashtra, India",
+        "  \"Building systems that monitor, compete, and lead.\"",
+        "",
+        "  Backend developer with a passion for competitive",
+        "  platforms and real-time systems.",
+        SEP
+      ]
+    };
+
+    const rootSections = [
+      "about",
+      "skills",
+      "projects",
+      "experience",
+      "education",
+      "achievements",
+      "contact"
+    ];
+
+    const childWindowTitles = {
+      about: "~/about",
+      skills: "~/skills",
+      projects: "~/projects",
+      experience: "~/experience",
+      education: "~/education",
+      achievements: "~/achievements",
+      contact: "~/contact",
+      gallery: "~/gallery"
+    };
+
+    const skillData = [
+      { label: "Python", fill: 12, total: 14, pct: "88%" },
+      { label: "Java", fill: 10, total: 14, pct: "75%" },
+      { label: "SQL", fill: 11, total: 14, pct: "82%" },
+      { label: "Flask", fill: 10, total: 14, pct: "76%" },
+      { label: "MySQL", fill: 10, total: 14, pct: "74%" },
+      { label: "C#.NET", fill: 8, total: 14, pct: "60%" },
+      { label: "Raspberry Pi", fill: 9, total: 14, pct: "70%" }
+    ];
+
+    const achievementsData = [
+      "★  AIR 210 in MCA CET — 99.11 percentile",
+      "★  Vice President, MCA Student Association (MCASA)",
+      "★  Managed state-level techno fest — 350+ participants",
+      "★  Managed National-Level Technical Event — INSPERIA",
+      "★  100+ LeetCode problems solved, 100-day challenge",
+      "★  Best Youth Parliamentarian — University Level",
+      "★  Selected as \"One Day Principal\" — led inst. operations",
+      "★  Winner — multiple state & national debate competitions"
+    ];
+
+    const dom = {
+      terminalWindow: document.getElementById("terminalWindow"),
+      mainHeader: document.getElementById("mainHeader"),
+      mainClose: document.getElementById("mainClose"),
+      mainMinimize: document.getElementById("mainMinimize"),
+      mainMaximize: document.getElementById("mainMaximize"),
+      restoreTooltip: document.getElementById("restoreTooltip"),
+      windowTitle: document.getElementById("windowTitle"),
+      terminalScroll: document.getElementById("terminalScroll"),
+      output: document.getElementById("output"),
+      promptLine: document.getElementById("promptLine"),
+      promptPrefix: document.getElementById("promptPrefix"),
+      typedInput: document.getElementById("typedInput"),
+      hiddenInput: document.getElementById("hiddenInput"),
+      windowLayer: document.getElementById("windowLayer"),
+      closeOverlay: document.getElementById("closeOverlay"),
+      confirmClose: document.getElementById("confirmClose"),
+      cancelClose: document.getElementById("cancelClose"),
+      sessionEnded: document.getElementById("sessionEnded"),
+      keyboardButton: document.getElementById("keyboardButton"),
+      mobileQuickActions: document.getElementById("mobileQuickActions")
+    };
+
+    const state = {
+      cwd: "",
+      booted: false,
+      inputEnabled: false,
+      history: [],
+      historyIndex: null,
+      historyDraft: "",
+      queue: Promise.resolve(),
+      awaitingPythonInput: false,
+      sessionClosed: false,
+      windowOffset: 0,
+      zIndex: 120
+    };
+
+    // === ANIMATIONS ===
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function scrollTerminalToBottom(behavior = "smooth") {
+      dom.terminalScroll.scrollTo({
+        top: dom.terminalScroll.scrollHeight,
+        behavior
+      });
+    }
+
+    function enqueue(task) {
+      state.queue = state.queue.then(task).catch((error) => {
+        console.error(error);
+      });
+      return state.queue;
+    }
+
+    function normalizeSegments(content) {
+      if (Array.isArray(content)) {
+        return content.map((segment) =>
+          typeof segment === "string" ? { text: segment, className: "" } : { className: "", ...segment }
+        );
+      }
+      return [{ text: String(content), className: "" }];
+    }
+
+    function createOutputEntry(extraClass = "") {
+      const entry = document.createElement("div");
+      entry.className = `output-entry ${extraClass}`.trim();
+      dom.output.appendChild(entry);
+      requestAnimationFrame(() => entry.classList.add("is-visible"));
+      scrollTerminalToBottom("smooth");
+      return entry;
+    }
+
+    async function typeSegments(entry, content, options = {}) {
+      const segments = normalizeSegments(content);
+      const totalLength = segments.reduce((sum, segment) => sum + segment.text.length, 0);
+      const instant = options.instant ?? totalLength > (options.instantThreshold ?? 300);
+      const delay = options.charDelay ?? 15;
+
+      for (const segment of segments) {
+        const span = document.createElement("span");
+        if (segment.className) {
+          span.className = segment.className;
+        }
+        entry.appendChild(span);
+
+        if (instant || delay <= 0) {
+          span.textContent = segment.text;
+          continue;
+        }
+
+        for (const char of segment.text) {
+          span.textContent += char;
+          scrollTerminalToBottom("auto");
+          await sleep(delay);
+        }
+      }
+
+      scrollTerminalToBottom("smooth");
+    }
+
+    async function printLine(content, options = {}) {
+      const entry = createOutputEntry(options.className || "");
+      const joined = normalizeSegments(content).map((item) => item.text).join("");
+      await typeSegments(entry, joined.length ? content : " ", options);
+      return entry;
+    }
+
+    async function printLines(lines, options = {}) {
+      for (const line of lines) {
+        await printLine(line, options);
+      }
+    }
+
+    async function printPromptEcho(command) {
+      await printLine([
+        { text: buildPromptPrefix(), className: "prompt-prefix" },
+        { text: command }
+      ], { instant: true });
+    }
+
+    async function runHackAnimation() {
+      const entry = createOutputEntry();
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*";
+      for (let frame = 0; frame < 14; frame += 1) {
+        let line = "";
+        for (let index = 0; index < 52; index += 1) {
+          line += chars[Math.floor(Math.random() * chars.length)];
+        }
+        entry.textContent = line;
+        scrollTerminalToBottom("auto");
+        await sleep(55);
+      }
+      entry.textContent = "Access denied. Nice try, script kiddie.";
+      entry.classList.add("text-red");
+    }
+
+    function showRestoreTooltip() {
+      dom.restoreTooltip.classList.add("is-visible");
+      clearTimeout(showRestoreTooltip.timer);
+      showRestoreTooltip.timer = setTimeout(() => {
+        dom.restoreTooltip.classList.remove("is-visible");
+      }, 1800);
+    }
+
+    // === TERMINAL HELPERS ===
+    function promptPath() {
+      return state.cwd ? `~/${state.cwd}` : "~";
+    }
+
+    function buildPromptPrefix() {
+      return `visitor@portfolio:${promptPath()}$ `;
+    }
+
+    function updatePrompt() {
+      dom.promptPrefix.textContent = buildPromptPrefix();
+      dom.windowTitle.textContent = `visitor@portfolio ${promptPath()}`;
+    }
+
+    function updateVisibleInput() {
+      dom.typedInput.textContent = dom.hiddenInput.value;
+      scrollTerminalToBottom("auto");
+    }
+
+    function setPromptVisibility(visible) {
+      dom.promptLine.classList.toggle("is-hidden", !visible);
+      dom.promptLine.setAttribute("aria-hidden", String(!visible));
+      if (visible) {
+        requestAnimationFrame(() => dom.promptLine.classList.add("is-visible"));
+      } else {
+        dom.promptLine.classList.remove("is-visible");
+      }
+    }
+
+    function setInputEnabled(enabled) {
+      state.inputEnabled = enabled && !state.sessionClosed;
+      dom.hiddenInput.readOnly = !state.inputEnabled;
+
+      if (state.inputEnabled) {
+        setPromptVisibility(true);
+        updatePrompt();
+        updateVisibleInput();
+        dom.hiddenInput.focus({ preventScroll: true });
+      } else {
+        setPromptVisibility(false);
+        dom.hiddenInput.blur();
+      }
+    }
+
+    function currentDirectoryPath() {
+      return state.cwd ? `/home/visitor/portfolio/${state.cwd}` : "/home/visitor/portfolio";
+    }
+
+    function commonPrefix(items) {
+      if (!items.length) return "";
+      return items.reduce((prefix, item) => {
+        let index = 0;
+        while (index < prefix.length && index < item.length && prefix[index] === item[index]) {
+          index += 1;
+        }
+        return prefix.slice(0, index);
+      });
+    }
+
+    function pushHistory(command) {
+      if (!command) return;
+      state.history.push(command);
+      if (state.history.length > 20) {
+        state.history.shift();
+      }
+      state.historyIndex = null;
+      state.historyDraft = "";
+    }
+
+    function historyUp() {
+      if (!state.history.length) return;
+      if (state.historyIndex === null) {
+        state.historyDraft = dom.hiddenInput.value;
+        state.historyIndex = state.history.length - 1;
+      } else if (state.historyIndex > 0) {
+        state.historyIndex -= 1;
+      }
+      dom.hiddenInput.value = state.history[state.historyIndex] || "";
+      updateVisibleInput();
+    }
+
+    function historyDown() {
+      if (state.historyIndex === null) return;
+      if (state.historyIndex < state.history.length - 1) {
+        state.historyIndex += 1;
+        dom.hiddenInput.value = state.history[state.historyIndex] || "";
+      } else {
+        state.historyIndex = null;
+        dom.hiddenInput.value = state.historyDraft;
+      }
+      updateVisibleInput();
+    }
+
+    function autocompleteInput() {
+      const current = dom.hiddenInput.value;
+      const trimmed = current.trimStart();
+      const commands = [
+        "help",
+        "ls",
+        "cd",
+        "cat",
+        "pwd",
+        "whoami",
+        "clear",
+        "uname -a",
+        "echo",
+        "gallery",
+        "open project",
+        "mail me",
+        "linkedin",
+        "leetcode",
+        "sudo rm -rf /",
+        "vim",
+        "nano",
+        "hack",
+        "python",
+        "shivprasad"
+      ];
+
+      let replacement = null;
+
+      if (/^cd\s+/i.test(trimmed)) {
+        const partial = trimmed.replace(/^cd\s+/i, "").toLowerCase();
+        const options = rootSections.filter((section) => section.startsWith(partial));
+        if (options.length === 1) {
+          replacement = `cd ${options[0]}`;
+        } else if (options.length > 1) {
+          const prefix = commonPrefix(options);
+          if (prefix.length > partial.length) {
+            replacement = `cd ${prefix}`;
+          }
+        }
+      } else if (/^cat\s+/i.test(trimmed)) {
+        const partial = trimmed.replace(/^cat\s+/i, "").toLowerCase();
+        const files = ["README.md", "resume.pdf"];
+        const options = files.filter((file) => file.toLowerCase().startsWith(partial));
+        if (options.length === 1) {
+          replacement = `cat ${options[0]}`;
+        }
+      } else if (/^open\s+project\s+/i.test(trimmed)) {
+        const partial = trimmed.replace(/^open\s+project\s+/i, "");
+        const options = ["1", "2"].filter((item) => item.startsWith(partial));
+        if (options.length === 1) {
+          replacement = `open project ${options[0]}`;
+        }
+      } else {
+        const options = commands.filter((command) =>
+          command.toLowerCase().startsWith(trimmed.toLowerCase())
+        );
+        if (options.length === 1) {
+          replacement = options[0];
+          if (["cd", "cat", "echo", "open project"].includes(replacement)) {
+            replacement += " ";
+          }
+        } else if (options.length > 1) {
+          const prefix = commonPrefix(options.map((item) => item.toLowerCase()));
+          if (prefix.length > trimmed.toLowerCase().length) {
+            replacement = options.find((item) => item.toLowerCase() === prefix) || prefix;
+          }
+        }
+      }
+
+      if (replacement) {
+        dom.hiddenInput.value = replacement;
+        updateVisibleInput();
+      }
+    }
+
+    function listRootEntries() {
+      return [
+        [{ text: "drwxr-xr-x  " }, { text: "about/", className: "dir" }],
+        [{ text: "drwxr-xr-x  " }, { text: "skills/", className: "dir" }],
+        [{ text: "drwxr-xr-x  " }, { text: "projects/", className: "dir" }],
+        [{ text: "drwxr-xr-x  " }, { text: "experience/", className: "dir" }],
+        [{ text: "drwxr-xr-x  " }, { text: "education/", className: "dir" }],
+        [{ text: "drwxr-xr-x  " }, { text: "achievements/", className: "dir" }],
+        [{ text: "drwxr-xr-x  " }, { text: "contact/", className: "dir" }],
+        [{ text: "-rw-r--r--  " }, { text: "resume.pdf" }],
+        [{ text: "-rw-r--r--  " }, { text: "README.md" }]
+      ];
+    }
+
+    function helpTable() {
+      const rows = [
+        ["help", "Show available commands"],
+        ["ls", "List all sections and files"],
+        ["cd <section>", "Open a section in a child window"],
+        ["cd .. | cd ~", "Return to the root path"],
+        ["cat README.md", "Open the intro card"],
+        ["cat resume.pdf", "Launch the resume PDF"],
+        ["pwd", "Print current path"],
+        ["whoami", "Print identity"],
+        ["echo <text>", "Echo text back"],
+        ["uname -a", "Show ShivOS build info"],
+        ["gallery", "Open the gallery window"],
+        ["open project <n>", "Open project link"],
+        ["mail me", "Open the email client"],
+        ["linkedin", "Open LinkedIn"],
+        ["leetcode", "Open LeetCode"],
+        ["clear", "Clear terminal output"]
+      ];
+
+      const left = 18;
+      const right = 34;
+      const lines = [`┌${"─".repeat(left + 2)}┬${"─".repeat(right + 2)}┐`];
+
+      rows.forEach((row, index) => {
+        lines.push([
+          { text: "│ " },
+          { text: row[0].padEnd(left, " "), className: "text-green" },
+          { text: ` │ ${row[1].padEnd(right, " ")} │` }
+        ]);
+
+        if (index < rows.length - 1) {
+          lines.push(`├${"─".repeat(left + 2)}┼${"─".repeat(right + 2)}┤`);
+        }
+      });
+
+      lines.push(`└${"─".repeat(left + 2)}┴${"─".repeat(right + 2)}┘`);
+      return lines;
+    }
+
+    function asciiName() {
+      return [
+        "███████╗██╗  ██╗██╗██╗   ██╗██████╗ ██████╗  █████╗ ███████╗ █████╗ ██████╗ ",
+        "██╔════╝██║  ██║██║██║   ██║██╔══██╗██╔══██╗██╔══██╗██╔════╝██╔══██╗██╔══██╗",
+        "███████╗███████║██║██║   ██║██████╔╝██████╔╝███████║███████╗███████║██║  ██║",
+        "╚════██║██╔══██║██║╚██╗ ██╔╝██╔═══╝ ██╔══██╗██╔══██║╚════██║██╔══██║██║  ██║",
+        "███████║██║  ██║██║ ╚████╔╝ ██║     ██║  ██║██║  ██║███████║██║  ██║██████╔╝",
+        "╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝  ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝ "
+      ];
+    }
+
+    // === WINDOW MANAGER ===
+    function bringWindowToFront(windowEl) {
+      state.zIndex += 1;
+      windowEl.style.zIndex = String(state.zIndex);
+    }
+
+    function createWindowScaffold(title) {
+      const child = document.createElement("section");
+      child.className = "child-window";
+      child.setAttribute("role", "dialog");
+      child.setAttribute("aria-modal", "true");
+
+      const offsetIndex = state.windowOffset % 6;
+      const left = Math.max(16, Math.min(120 + offsetIndex * 24, window.innerWidth - 360));
+      const top = Math.max(16, Math.min(90 + offsetIndex * 24, window.innerHeight - 260));
+      child.style.left = `${left}px`;
+      child.style.top = `${top}px`;
+      child.style.zIndex = String(++state.zIndex);
+      state.windowOffset += 1;
+
+      child.innerHTML = `
+        <header class="window-header">
+          <div class="window-controls">
+            <button type="button" class="window-dot close" aria-label="Close window"></button>
+            <button type="button" class="window-dot minimize" aria-label="Minimize window"></button>
+            <button type="button" class="window-dot maximize" aria-label="Maximize window"></button>
+          </div>
+          <div class="window-title">${title}</div>
+          <div class="window-header-spacer"></div>
+        </header>
+        <div class="child-window-body">
+          <div class="child-window-scroll"></div>
+        </div>
+      `;
+
+      const header = child.querySelector(".window-header");
+      const scroll = child.querySelector(".child-window-scroll");
+      const close = child.querySelector(".window-dot.close");
+      const minimize = child.querySelector(".window-dot.minimize");
+      const maximize = child.querySelector(".window-dot.maximize");
+
+      child.addEventListener("pointerdown", () => bringWindowToFront(child));
+      close.addEventListener("click", () => closeChildWindow(child));
+      minimize.addEventListener("click", () => child.classList.toggle("is-minimized"));
+      maximize.addEventListener("click", () => {
+        child.classList.remove("is-minimized");
+        child.classList.toggle("is-maximized");
+      });
+
+      makeDraggable(child, header);
+      dom.windowLayer.appendChild(child);
+      requestAnimationFrame(() => child.classList.add("is-open"));
+
+      return { child, scroll };
+    }
+
+    function closeChildWindow(child) {
+      child.classList.add("is-closing");
+      setTimeout(() => {
+        child.remove();
+      }, 200);
+    }
+
+    function makeDraggable(child, header) {
+      header.addEventListener("pointerdown", (event) => {
+        if (event.target.closest(".window-controls")) return;
+        if (child.classList.contains("is-maximized")) return;
+        if (window.innerWidth <= 768) return;
+
+        bringWindowToFront(child);
+        child.classList.add("dragging");
+
+        const rect = child.getBoundingClientRect();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const startLeft = rect.left;
+        const startTop = rect.top;
+
+        header.setPointerCapture(event.pointerId);
+
+        const onMove = (moveEvent) => {
+          const maxLeft = Math.max(0, window.innerWidth - rect.width);
+          const maxTop = Math.max(0, window.innerHeight - rect.height);
+          const nextLeft = Math.min(Math.max(startLeft + moveEvent.clientX - startX, 0), maxLeft);
+          const nextTop = Math.min(Math.max(startTop + moveEvent.clientY - startY, 0), maxTop);
+          child.style.left = `${nextLeft}px`;
+          child.style.top = `${nextTop}px`;
+        };
+
+        const onUp = () => {
+          child.classList.remove("dragging");
+          header.removeEventListener("pointermove", onMove);
+          header.removeEventListener("pointerup", onUp);
+          header.removeEventListener("pointercancel", onUp);
+        };
+
+        header.addEventListener("pointermove", onMove);
+        header.addEventListener("pointerup", onUp);
+        header.addEventListener("pointercancel", onUp);
+      });
+    }
+
+    function appendSectionHeader(container, title) {
+      const shell = document.createElement("div");
+      shell.className = "content-shell";
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "content-title";
+      titleEl.textContent = title;
+
+      const sepEl = document.createElement("div");
+      sepEl.className = "content-separator";
+      sepEl.textContent = SEP;
+
+      shell.appendChild(titleEl);
+      shell.appendChild(sepEl);
+      container.appendChild(shell);
+      return shell;
+    }
+
+    function appendLine(parent, text, className = "body-line") {
+      const line = document.createElement("div");
+      line.className = className;
+      line.textContent = text;
+      parent.appendChild(line);
+      return line;
+    }
+
+    function renderAboutWindow(container) {
+      const shell = appendSectionHeader(container, "[ ABOUT ME ]");
+      [
+        "Name     : Shivprasad Patil",
+        "Role     : MCA Student | Backend Developer",
+        "Location : Kolhapur / Pune, Maharashtra",
+        "Phone    : +91 7823821232",
+        "Email    : pshivprasad14@gmail.com",
+        "LinkedIn : linkedin.com/in/shivprasadpatil",
+        "Status   : Open to internships & opportunities"
+      ].forEach((line) => appendLine(shell, line, "info-row"));
+      appendLine(shell, "");
+      appendLine(shell, "\"Building systems that monitor, compete, and lead.\"", "quote-line");
+    }
+
+    async function animateSkillBars(container) {
+      const rows = Array.from(container.querySelectorAll("[data-skill-row]"));
+      for (const row of rows) {
+        const fillEl = row.querySelector(".fill");
+        const emptyEl = row.querySelector(".empty");
+        const total = Number(row.dataset.total);
+        const fill = Number(row.dataset.fill);
+        fillEl.textContent = "";
+        emptyEl.textContent = "░".repeat(total);
+        for (let index = 1; index <= fill; index += 1) {
+          fillEl.textContent = "█".repeat(index);
+          emptyEl.textContent = "░".repeat(total - index);
+          await sleep(30);
+        }
+      }
+    }
+
+    function renderSkillsWindow(container) {
+      const shell = appendSectionHeader(container, "[ SKILLS ]");
+      const skillsShell = document.createElement("div");
+      skillsShell.className = "skills-shell";
+
+      skillData.forEach((skill) => {
+        const row = document.createElement("div");
+        row.className = "skill-row";
+        row.dataset.skillRow = "true";
+        row.dataset.fill = String(skill.fill);
+        row.dataset.total = String(skill.total);
+        row.innerHTML = `
+          <div class="skill-label">${skill.label}</div>
+          <div class="skill-bar"><span class="fill"></span><span class="empty">${"░".repeat(skill.total)}</span></div>
+          <div class="skill-pct">${skill.pct}</div>
+        `;
+        skillsShell.appendChild(row);
+      });
+
+      shell.appendChild(skillsShell);
+      requestAnimationFrame(() => {
+        animateSkillBars(skillsShell);
+      });
+    }
+
+    function renderProjectsWindow(container) {
+      const shell = appendSectionHeader(container, "[ PROJECTS ]");
+
+      const blocks = [
+        [
+          "[1] CodeArena — Social Coding & Competitive Learning Platform",
+          "    → Social platform with leaderboards, activity tracking, user profiles",
+          "    → Backend: submissions engine, performance metrics, ranking system",
+          "    → APIs for contest participation, evaluation, result tracking",
+          "    → Optimized SQL queries for analytics & leaderboard retrieval",
+          "    → Stack: Python · Flask · MySQL · SQL",
+          "    → Type 'open project 1' to view on GitHub"
+        ],
+        [
+          "[2] Raspberry Pi Dashboard — Real-Time Monitoring System",
+          "    → Real-time system metrics dashboard on Raspberry Pi hardware",
+          "    → Flask web interface for remote visualization and access",
+          "    → Data logging, SSH/VNC remote access, automated startup",
+          "    → Optimized for minimal hardware resources",
+          "    → Stack: Python · Flask · Raspberry Pi · SSH/VNC",
+          "    → Type 'open project 2' to view on GitHub"
+        ]
+      ];
+
+      blocks.forEach((block) => {
+        const panel = document.createElement("div");
+        panel.className = "panel-block";
+        block.forEach((line, index) => {
+          appendLine(panel, line, index === 0 ? "panel-heading" : "sub-block-line");
+        });
+        shell.appendChild(panel);
+      });
+    }
+
+    function renderEducationWindow(container) {
+      const shell = appendSectionHeader(container, "[ EDUCATION ]");
+      const panelOne = document.createElement("div");
+      panelOne.className = "panel-block";
+      appendLine(panelOne, "◆ Master of Computer Applications (MCA)", "panel-heading");
+      appendLine(panelOne, "  Pimpri Chinchawad College of Engineering, Pune");
+      appendLine(panelOne, "  Aug 2025 – May 2027  |  CGPA: 8.4 / 10");
+
+      const panelTwo = document.createElement("div");
+      panelTwo.className = "panel-block";
+      appendLine(panelTwo, "◆ Bachelor of Science — Computer Science", "panel-heading");
+      appendLine(panelTwo, "  Doodhasakhar Mahavidyalaya, Kolhapur");
+      appendLine(panelTwo, "  Aug 2022 – May 2025  |  CGPA: 8.9 / 10");
+
+      shell.appendChild(panelOne);
+      shell.appendChild(panelTwo);
+    }
+
+    function renderAchievementsWindow(container) {
+      const shell = appendSectionHeader(container, "[ ACHIEVEMENTS & LEADERSHIP ]");
+      const list = document.createElement("div");
+      list.className = "achievement-list";
+
+      achievementsData.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "achievement-item";
+        row.textContent = item;
+        list.appendChild(row);
+      });
+
+      shell.appendChild(list);
+
+      requestAnimationFrame(() => {
+        Array.from(list.children).forEach((child, index) => {
+          setTimeout(() => child.classList.add("is-visible"), index * 150);
+        });
+      });
+    }
+
+    function renderContactWindow(container) {
+      const shell = appendSectionHeader(container, "[ CONTACT ]");
+      [
+        "Email    : pshivprasad14@gmail.com",
+        "Phone    : +91 7823821232",
+        "LinkedIn : linkedin.com/in/shivprasadpatil",
+        "Location : Kolhapur / Pune, Maharashtra",
+        "",
+        "Type 'mail me' to open email client.",
+        "Type 'linkedin' to open LinkedIn profile."
+      ].forEach((line) => appendLine(shell, line, line.startsWith("Type ") ? "hint-line" : "info-row"));
+    }
+
+    function renderExperienceWindow(container) {
+      const shell = appendSectionHeader(container, "[ EXPERIENCE ]");
+      [
+        "No formal experience listed yet.",
+        "But here's what I've built and led:",
+        "",
+        "→ State-level Techno Fest — 350+ participants",
+        "→ National-Level Event — INSPERIA",
+        "→ MCA Student Association VP",
+        "→ \"One Day Principal\" — Institutional Leadership",
+        "",
+        "Open to internship opportunities!",
+        "Type 'mail me' to reach out."
+      ].forEach((line) => appendLine(shell, line));
+    }
+
+    function renderGalleryWindow(container) {
+      const shell = appendSectionHeader(container, "[ GALLERY ]");
+      appendLine(shell, "Placeholder images below — swap them with your real work or portraits.", "hint-line");
+      const grid = document.createElement("div");
+      grid.className = "gallery-grid";
+
+      galleryImages.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "gallery-card";
+
+        const image = document.createElement("img");
+        image.src = item.src;
+        image.alt = item.label;
+        image.loading = "lazy";
+
+        const label = document.createElement("span");
+        label.textContent = item.label;
+
+        card.appendChild(image);
+        card.appendChild(label);
+        grid.appendChild(card);
+      });
+
+      shell.appendChild(grid);
+    }
+
+    function openChildWindow(section) {
+      const title = childWindowTitles[section] || section;
+      const { scroll } = createWindowScaffold(title);
+
+      if (section === "about") renderAboutWindow(scroll);
+      if (section === "skills") renderSkillsWindow(scroll);
+      if (section === "projects") renderProjectsWindow(scroll);
+      if (section === "education") renderEducationWindow(scroll);
+      if (section === "achievements") renderAchievementsWindow(scroll);
+      if (section === "contact") renderContactWindow(scroll);
+      if (section === "experience") renderExperienceWindow(scroll);
+      if (section === "gallery") renderGalleryWindow(scroll);
+    }
+
+    // === COMMAND HANDLER ===
+    async function handleCd(rawTarget) {
+      const target = rawTarget.trim().toLowerCase();
+
+      if (!target || target === "~" || target === ".." || target === "/") {
+        state.cwd = "";
+        updatePrompt();
+        await printLine("Returned to root.");
+        return;
+      }
+
+      if (!rootSections.includes(target)) {
+        await printLine([
+          { text: `cd: ${rawTarget}: no such section`, className: "text-red" }
+        ], { instant: true });
+        return;
+      }
+
+      state.cwd = target;
+      updatePrompt();
+      openChildWindow(target);
+      await printLine(`Opening ./${target} in new window...`);
+    }
+
+    async function handleCat(argument) {
+      const normalized = argument.trim().toLowerCase();
+
+      if (normalized === "readme.md") {
+        await printLines(portfolio.readmeLines, {
+          instant: false,
+          charDelay: 15,
+          instantThreshold: 400
+        });
+        return;
+      }
+
+      if (normalized === "resume.pdf") {
+        await printLine("Launching resume...");
+        window.open("resume.pdf", "_blank", "noopener");
+        return;
+      }
+
+      await printLine([
+        { text: `cat: ${argument}: No such file`, className: "text-red" }
+      ], { instant: true });
+    }
+
+    async function handleClear() {
+      dom.terminalScroll.classList.add("is-clearing");
+      await sleep(200);
+      dom.output.innerHTML = "";
+      dom.terminalScroll.classList.remove("is-clearing");
+      scrollTerminalToBottom("auto");
+    }
+
+    async function handleOpenProject(index) {
+      const link = projectLinks[index];
+      if (!link) {
+        await printLine([
+          { text: `open: project ${index}: not found`, className: "text-red" }
+        ], { instant: true });
+        return;
+      }
+      window.open(link, "_blank", "noopener");
+      await printLine(`Opening project ${index}...`);
+    }
+
+    async function executeCommand(rawCommand) {
+      const command = rawCommand.trim();
+      const lower = command.toLowerCase();
+
+      if (!command) {
+        return;
+      }
+
+      if (state.awaitingPythonInput) {
+        state.awaitingPythonInput = false;
+        await printLine([
+          { text: "SyntaxError: this is a terminal, not a REPL", className: "text-red" }
+        ], { instant: true });
+        return;
+      }
+
+      if (lower === "help") return printLines(helpTable());
+      if (lower === "ls") return printLines(listRootEntries(), { instant: true });
+      if (lower === "pwd") return printLine(currentDirectoryPath());
+      if (lower === "whoami") return printLine("shivprasad — mca student, backend dev, debate champion");
+      if (lower === "clear") return handleClear();
+      if (lower === "uname -a") return printLine("ShivOS 2025 x86_64 MCA-Edition GNU/Flask");
+      if (lower === "gallery") {
+        openChildWindow("gallery");
+        return printLine("Opening ./gallery in new window...");
+      }
+      if (lower === "mail me") {
+        await printLine("Opening mail client...");
+        window.location.href = "mailto:pshivprasad14@gmail.com";
+        return;
+      }
+      if (lower === "linkedin") {
+        await printLine("Opening LinkedIn...");
+        window.open("https://linkedin.com/in/shivprasadpatil", "_blank", "noopener");
+        return;
+      }
+      if (lower === "leetcode") {
+        await printLine(`100+ problems solved. 100-day streak completed. \u{1F525}`);
+        window.open("https://leetcode.com", "_blank", "noopener");
+        return;
+      }
+      if (lower === "sudo rm -rf /") {
+        return printLine("Permission denied. Nice try. (protecting this system since 2025)");
+      }
+      if (lower === "vim" || lower === "nano") {
+        return printLine("You've entered vim. Good luck. (type ':q!' to escape — just kidding, we don't have vim here)");
+      }
+      if (lower === "hack") {
+        return runHackAnimation();
+      }
+      if (lower === "python") {
+        state.awaitingPythonInput = true;
+        return printLine("Python 3.11.0 (ShivOS) >>> ");
+      }
+      if (lower === "shivprasad") {
+        return printLines(asciiName(), { instant: true });
+      }
+      if (lower === ":q!") {
+        return printLine("Escaped successfully.");
+      }
+
+      if (/^echo\s+/i.test(command)) {
+        return printLine(command.slice(5));
+      }
+
+      if (/^cd(?:\s|$)/i.test(command)) {
+        return handleCd(command.slice(2));
+      }
+
+      if (/^cat\s+/i.test(command)) {
+        return handleCat(command.slice(4));
+      }
+
+      const projectMatch = lower.match(/^open\s+project\s+([12])$/);
+      if (projectMatch) {
+        return handleOpenProject(projectMatch[1]);
+      }
+
+      await printLine([
+        { text: `bash: ${command}: command not found. Type 'help' for available commands.`, className: "text-red" }
+      ], { instant: true });
+    }
+
+    async function submitCurrentCommand(forcedCommand = null) {
+      if (!state.inputEnabled && forcedCommand === null) {
+        return;
+      }
+
+      const command = forcedCommand ?? dom.hiddenInput.value;
+      setInputEnabled(false);
+      await printPromptEcho(command);
+
+      dom.hiddenInput.value = "";
+      updateVisibleInput();
+
+      if (command.trim()) {
+        pushHistory(command.trim());
+      }
+
+      await executeCommand(command);
+      setInputEnabled(true);
+    }
+
+    // === BOOT SEQUENCE ===
+    async function runBootSequence() {
+      const bootLines = [
+        "Initializing ShivOS v1.0...",
+        "Loading modules: [██████████] 100%",
+        "Mounting filesystem...",
+        "",
+        "Welcome to Shivprasad's Portfolio Terminal",
+        "Type 'help' to see available commands.",
+        "Type 'ls' to explore sections."
+      ];
+
+      for (const line of bootLines) {
+        await printLine(line, {
+          charDelay: 40,
+          instant: false,
+          instantThreshold: 400
+        });
+      }
+
+      state.booted = true;
+      setInputEnabled(true);
+    }
+
+    // === SESSION CONTROLS ===
+    function toggleMainMaximize() {
+      if (dom.terminalWindow.classList.contains("is-minimized")) {
+        dom.terminalWindow.classList.remove("is-minimized");
+      }
+      dom.terminalWindow.classList.toggle("is-maximized");
+    }
+
+    function toggleMainMinimize() {
+      const willMinimize = !dom.terminalWindow.classList.contains("is-minimized");
+      dom.terminalWindow.classList.toggle("is-minimized");
+      if (willMinimize) {
+        showRestoreTooltip();
+      }
+    }
+
+    function openCloseOverlay() {
+      dom.closeOverlay.classList.add("is-visible");
+      dom.closeOverlay.setAttribute("aria-hidden", "false");
+    }
+
+    function closeCloseOverlay() {
+      dom.closeOverlay.classList.remove("is-visible");
+      dom.closeOverlay.setAttribute("aria-hidden", "true");
+    }
+
+    async function endSession() {
+      state.sessionClosed = true;
+      setInputEnabled(false);
+      closeCloseOverlay();
+      dom.terminalWindow.classList.add("is-session-hidden");
+      dom.windowLayer.classList.add("is-hidden");
+      await sleep(280);
+      dom.sessionEnded.classList.add("is-visible");
+      dom.sessionEnded.setAttribute("aria-hidden", "false");
+    }
+
+    // === EVENT WIRING ===
+    dom.hiddenInput.addEventListener("input", updateVisibleInput);
+
+    dom.hiddenInput.addEventListener("keydown", (event) => {
+      if (!state.inputEnabled) {
+        event.preventDefault();
+        return;
+      }
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        enqueue(() => submitCurrentCommand());
+        return;
+      }
+
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        historyUp();
+        return;
+      }
+
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        historyDown();
+        return;
+      }
+
+      if (event.key === "Tab") {
+        event.preventDefault();
+        autocompleteInput();
+      }
+    });
+
+    dom.terminalWindow.addEventListener("click", () => {
+      if (state.sessionClosed) return;
+      if (dom.terminalWindow.classList.contains("is-minimized")) {
+        dom.terminalWindow.classList.remove("is-minimized");
+        return;
+      }
+      if (state.booted) {
+        dom.hiddenInput.focus({ preventScroll: true });
+      }
+    });
+
+    dom.mainHeader.addEventListener("dblclick", () => {
+      if (!state.sessionClosed) {
+        toggleMainMaximize();
+      }
+    });
+
+    dom.mainClose.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!state.sessionClosed) {
+        openCloseOverlay();
+      }
+    });
+
+    dom.mainMinimize.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!state.sessionClosed) {
+        toggleMainMinimize();
+      }
+    });
+
+    dom.mainMaximize.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!state.sessionClosed) {
+        toggleMainMaximize();
+      }
+    });
+
+    dom.confirmClose.addEventListener("click", () => {
+      enqueue(endSession);
+    });
+
+    dom.cancelClose.addEventListener("click", closeCloseOverlay);
+    dom.closeOverlay.addEventListener("click", (event) => {
+      if (event.target === dom.closeOverlay) {
+        closeCloseOverlay();
+      }
+    });
+
+    dom.keyboardButton.addEventListener("click", () => {
+      if (!state.sessionClosed) {
+        dom.hiddenInput.focus({ preventScroll: true });
+      }
+    });
+
+    dom.mobileQuickActions.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-command]");
+      if (!button || state.sessionClosed || !state.booted) return;
+      enqueue(() => submitCurrentCommand(button.dataset.command));
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (!state.booted || state.sessionClosed) return;
+      if (event.key === "/" && document.activeElement !== dom.hiddenInput) {
+        dom.hiddenInput.focus({ preventScroll: true });
+      }
+      if (event.key === "Escape" && dom.closeOverlay.classList.contains("is-visible")) {
+        closeCloseOverlay();
+      }
+    });
+
+    window.addEventListener("load", () => {
+      updatePrompt();
+      requestAnimationFrame(() => {
+        enqueue(runBootSequence);
+      });
+    });
+  </script>
+</body>
+</html>
